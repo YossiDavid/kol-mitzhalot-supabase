@@ -25,6 +25,12 @@ import {
   filterRooms,
   type RoomFilter,
 } from "../lib/filter-rooms";
+import {
+  LAST_MESSAGE_EMBED,
+  fetchUsersMetadata,
+  firstEmbedded,
+  selectMyRooms,
+} from "../lib/my-rooms";
 import { parseRoomContext } from "../lib/room-context";
 import { useUnreadChats } from "../lib/unread-chats-context";
 import { ChatEmptyState } from "./chat-empty-state";
@@ -32,14 +38,6 @@ import { PersonGroup } from "./person-group";
 import { RoomRow, RoomRowSkeleton } from "./room-row";
 
 const SKELETON_ROWS = 6;
-
-type LastMessage = { content: string | null; created_at: string | null };
-
-/** embed של יחס יחיד חוזר כאובייקט (או כמערך, לפי הגרסה) */
-function firstEmbedded(value: unknown): LastMessage | null {
-  const item = Array.isArray(value) ? value[0] : value;
-  return item && typeof item === "object" ? (item as LastMessage) : null;
-}
 
 type RoomChangePayload = {
   room_id?: string;
@@ -71,28 +69,12 @@ export function RoomList() {
       setCurrentUserId(uid);
 
       try {
-        const { data: participants, error: participantsError } = await supabase
-          .from("chat_room_participants")
-          .select("room_id")
-          .eq("user_id", uid)
-          .is("deleted_before", null);
-
-        if (participantsError || !participants?.length) {
-          if (participantsError) toast.error("שגיאה בטעינת הצ'אטים");
-          if (isMounted) setRooms([]);
-          return;
-        }
-
-        const roomIds = participants.map((p) => p.room_id);
-
-        const { data: roomsData, error: roomsError } = await supabase
-          .from("chat_rooms")
-          // ההודעה האחרונה מגיעה עם החדר (במקום שאילתה לכל שיחה)
-          .select(
-            "*, last_message:chat_messages!chat_rooms_last_message_fk(content, created_at)",
-          )
-          .in("room_id", roomIds)
-          .order("last_message_at", { ascending: false, nullsFirst: false });
+        // ההודעה האחרונה מגיעה עם החדר (במקום שאילתה לכל שיחה)
+        const { data: roomsData, error: roomsError } = await selectMyRooms(
+          supabase,
+          uid,
+          `*, ${LAST_MESSAGE_EMBED}`,
+        );
 
         if (roomsError) {
           toast.error("שגיאה בטעינת הצ'אטים");
@@ -105,13 +87,9 @@ export function RoomList() {
           room.user_a === uid ? room.user_b : room.user_a,
         );
         // שם הצד השני בכל השיחות בקריאה אחת (במקום קריאה לכל שיחה)
-        const { data: metadataRows } = await supabase.rpc(
-          "get_users_metadata",
-          { target_user_ids: otherUserIds },
-        );
-        const metadataById = new Map<string, UserMetadata>(
-          ((metadataRows ?? []) as { user_id: string; metadata: UserMetadata }[])
-            .map((row) => [row.user_id, row.metadata]),
+        const { byId: metadataById } = await fetchUsersMetadata<UserMetadata>(
+          supabase,
+          otherUserIds,
         );
 
         const roomsWithDetails: Room[] = rows.map((room) => {
