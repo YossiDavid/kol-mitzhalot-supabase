@@ -4,8 +4,10 @@
  * Callers: marketing/dedications-*.spec.ts, admin/dedications-admin.spec.ts.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { toHebrewJewishDate, toJewishDate } from "jewish-date";
 
 import type { DedicationKind } from "@/features/dedications/lib/dedication-model";
+import { localNoon } from "@/features/dedications/lib/dedication-period";
 import { addDays, israelDateOf } from "@/features/dedications/lib/israel-date";
 
 const AUTH_OPTIONS = {
@@ -114,6 +116,14 @@ export function israelToday(): string {
 }
 
 export { addDays };
+
+/**
+ * שם החודש העברי של התאריך ("כסלו"), כמו שהתקופה מוצגת בקובייה. מחושב ולא
+ * קבוע בבדיקה: "חשון" הקבוע נשבר כשהתחיל כסלו.
+ */
+export function hebrewMonthName(iso: string): string {
+  return toHebrewJewishDate(toJewishDate(localNoon(iso))).monthName;
+}
 
 export interface SeedRow {
   kind: DedicationKind;

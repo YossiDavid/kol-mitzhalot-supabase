@@ -12,6 +12,7 @@ import { israelWeekRange } from "@/features/dedications/lib/israel-date";
 import {
   addDays,
   deleteDedicationsByPrefix,
+  hebrewMonthName,
   israelToday,
   seedDedications,
 } from "../helpers/dedications";
@@ -150,7 +151,8 @@ test.describe("הקדשות והנצחות (ניהול)", () => {
     ).toBeVisible();
     await expect(preview).toContainText(`לעילוי נשמת ${label("משה בן שרה")}`);
     await expect(preview).toContainText("נתרם על ידי משפחת כהן");
-    await expect(preview).toContainText("חשון");
+    // ברירת המחדל לפרנס החודש: החודש העברי הנוכחי
+    await expect(preview).toContainText(hebrewMonthName(today));
 
     await kindSelect(page).selectOption("memorial");
     await expect(preview.getByTestId("dedication-tile-memorial")).toBeVisible();

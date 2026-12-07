@@ -16,6 +16,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   addDays,
   deleteDedicationsByPrefix,
+  hebrewMonthName,
   israelToday,
   seedDedications,
   serviceClient,
@@ -46,6 +47,9 @@ const TEXT = {
 
 const memorialName = (index: number) => `${PREFIX} הנצחה ${index + 1}`;
 
+/** סיום תקופת פרנס החודש; הקובייה מציגה את החודש העברי שלו */
+const MONTH_ENDS_ON = addDays(today, 10);
+
 const SEEDS: readonly SeedRow[] = [
   {
     kind: "sponsor_month",
@@ -54,7 +58,7 @@ const SEEDS: readonly SeedRow[] = [
     donor_line: TEXT.donor,
     note: TEXT.note,
     starts_on: addDays(today, -10),
-    ends_on: addDays(today, 10),
+    ends_on: MONTH_ENDS_ON,
   },
   {
     kind: "sponsor_week",
@@ -190,7 +194,8 @@ test.describe("קוביות הקדשה באתר הציבורי", () => {
       await expect(month).toContainText(`לעילוי נשמת ${TEXT.month}`);
       await expect(month).toContainText(TEXT.note);
       await expect(month).toContainText(TEXT.donor);
-      await expect(month).toContainText("חשון"); // התקופה בתאריך עברי
+      // התקופה בתאריך עברי; הטווח תמיד מציין את חודש הסיום
+      await expect(month).toContainText(hebrewMonthName(MONTH_ENDS_ON));
 
       const week = tile(page, "sponsor_week");
       await expect(

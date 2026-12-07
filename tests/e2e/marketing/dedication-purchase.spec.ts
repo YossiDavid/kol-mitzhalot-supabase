@@ -57,6 +57,15 @@ import {
   installReactJsxRuntime,
   renderToHtml,
 } from "../helpers/render-component";
+// ייבוא סטטי ולא import() בתוך הבדיקה: Playwright ממפה את "@/" רק בקבצים
+// שנטענים בזמן איסוף הבדיקות, ורכיב שנטען בזמן ריצה נפל ב-
+// Cannot find module '@/components/ui/button'
+import { DonationForm } from "../../../components/website/donations/donation-form";
+import {
+  DEDICATION_THANKS_TEXT,
+  DonationThanks,
+} from "../../../components/website/donations/donation-thanks";
+import { DedicationTilesView } from "../../../components/website/dedications/dedication-tiles-view";
 
 const RUN = `buy${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const INTENT = "/api/v1/donations/intent";
@@ -678,8 +687,6 @@ test.describe("רינדור: טופס רכישה, תודה וקוביות עם �
   };
 
   test("טופס במצב רכישה: כותרת עם המחיר, בלי סכומים ותדירות, הקדשה בלי 'ללא הקדשה'", async () => {
-    const { DonationForm } =
-      await import("../../../components/website/donations/donation-form");
     const props = { mosadId: "1234567", apiValid: "x", onContinue: () => {} };
     const html = renderToHtml(DonationForm, { ...props, offer });
     expect(html).toContain('data-testid="dedication-offer"');
@@ -698,8 +705,6 @@ test.describe("רינדור: טופס רכישה, תודה וקוביות עם �
   });
 
   test("תודה אחרי רכישה: 'ההנצחה שלך תופיע באתר' וקישור לדף הבית", async () => {
-    const { DonationThanks, DEDICATION_THANKS_TEXT } =
-      await import("../../../components/website/donations/donation-thanks");
     const props = {
       confirmation: "processing" as const,
       onAnotherDonation: () => {},
@@ -717,8 +722,6 @@ test.describe("רינדור: טופס רכישה, תודה וקוביות עם �
   });
 
   test("קובייה פנויה עם מחיר מפנה לרכישה ומציגה את המחיר; בלי מחיר: לתרומה רגילה", async () => {
-    const { DedicationTilesView } =
-      await import("../../../components/website/dedications/dedication-tiles-view");
     const html = renderToHtml(DedicationTilesView, {
       items: [],
       donateHref: "/donations#donate",

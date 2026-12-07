@@ -8,7 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
  * Playwright מהדר קובצי .tsx עם jsx-runtime משלו (בנוי לבדיקות רכיבים), שמחזיר
  * אובייקטים במקום אלמנטים של React, ולכן רכיב מהאפליקציה אינו ניתן לרינדור
  * כמות שהוא. כאן מחליפים אותו ב-runtime של React, פעם אחת.
- * חובה לקרוא לפונקציה לפני ייבוא (דינמי) של רכיבים מהאפליקציה.
+ * חובה לקרוא לפונקציה לפני הרינדור. את הרכיבים מייבאים סטטית בראש קובץ
+ * הבדיקה: הקוד המהודר ניגש ל-jsx בזמן הקריאה, כך שההחלפה תופסת גם אחרי
+ * הייבוא, ואילו import() בתוך בדיקה אינו ממפה את "@/".
  */
 export function installReactJsxRuntime(): void {
   const playwrightRuntimePath = path.join(
