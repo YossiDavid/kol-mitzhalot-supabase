@@ -286,6 +286,15 @@ VALUES
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rabbi', 'הרב פיקטיבי', '02-5550001'),
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'friend', 'חברה פיקטיבית', '050-5550002');
 
+-- כרטיסי ה-seed מאושרים על ידי ההנהלה, כמו הכרטיסים שהיו קיימים בהטמעת האישור
+-- (20261019090000_card_admin_approval.sql): בלי זה הם היו ממתינים לאישור וחבויים
+-- מהשדכן המקומי. חייב לבוא לפני ההצעה: enforce_shidduch_card_gates חוסם הצעה
+-- חדשה על כרטיס שלא אושר (card_pending_approval), וה-seed כולו נכשל.
+UPDATE public.students
+   SET admin_approved_at = COALESCE(created_at, now())
+ WHERE admin_approved_at IS NULL
+   AND admin_rejected_at IS NULL;
+
 -- ---------------------------------------------------------------------------
 -- Sample shidduch (draft)
 -- ---------------------------------------------------------------------------
@@ -404,11 +413,3 @@ FROM (VALUES
 WHERE NOT EXISTS (
   SELECT 1 FROM public.institutions i WHERE i.name = v.name
 );
-
--- כרטיסי ה-seed מאושרים על ידי ההנהלה, כמו הכרטיסים שהיו קיימים בהטמעת האישור
--- (20261019090000_card_admin_approval.sql): בלי זה הם היו ממתינים לאישור וחבויים
--- מהשדכן המקומי.
-UPDATE public.students
-   SET admin_approved_at = COALESCE(created_at, now())
- WHERE admin_approved_at IS NULL
-   AND admin_rejected_at IS NULL;
