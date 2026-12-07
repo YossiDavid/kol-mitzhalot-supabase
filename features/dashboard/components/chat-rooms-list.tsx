@@ -67,7 +67,7 @@ export function DashboardChatRooms({ chats }: { chats: DashboardChat[] }) {
                 <span
                   className={cn(
                     "truncate text-body",
-                    isUnread ? "font-bold" : "font-medium",
+                    isUnread ? "font-bold" : "font-normal",
                   )}
                 >
                   {chat.name}
