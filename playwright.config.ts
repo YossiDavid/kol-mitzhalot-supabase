@@ -27,6 +27,9 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: "on-first-retry",
     video: "on-first-retry",
+    // נלקח רק כשבדיקה נכשלת, ולכן לא מאט ריצה תקינה. בבדיקה שעברה בניסיון
+    // החוזר זו התמונה היחידה של הכישלון עצמו (ה-trace הוא של הניסיון החוזר).
+    screenshot: "only-on-failure",
     locale: "he-IL",
   },
 

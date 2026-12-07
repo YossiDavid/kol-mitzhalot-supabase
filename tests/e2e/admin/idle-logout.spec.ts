@@ -41,11 +41,29 @@ const idleDialog = (page: Page) => page.getByTestId("idle-logout-dialog");
 const readActivity = (page: Page) =>
   page.evaluate(() => window.localStorage.getItem("idle_last_activity"));
 
-/** טעינה מחדש עם שעון מזויף: השומר מתחיל לספור מטעינת הדף */
+/**
+ * השומר פעיל: הוא רשם את טעינת הדף כפעילות, וזה קורה רק אחרי hydration.
+ * התפריט מגיע כבר מהשרת, ולכן נראות שלו לא מעידה על כך.
+ */
+async function waitForGuard(page: Page, previous: string | null) {
+  await expect.poll(() => readActivity(page), LOAD).not.toBe(previous);
+}
+
+/**
+ * טעינה מחדש עם שעון מזויף: השומר מתחיל לספור מטעינת הדף.
+ *
+ * זמן שמעבירים לפני שהשומר עלה אובד: השומר מתחיל לספור מהרגע שעלה, והאזהרה
+ * מגיעה רק אחרי עוד חצי דקה אמיתית - כל זמן הבדיקה. לכן מחכים לו.
+ */
 async function openWithFakeClock(page: Page): Promise<void> {
+  // גם הדף הקודם (של openPageAs) רושם את טעינתו כשהשומר שלו עולה. מחכים לו
+  // קודם, כדי שכתיבה מאוחרת שלו לא תיראה כאילו השומר של הדף החדש עלה.
+  await waitForGuard(page, null);
+  const before = await readActivity(page);
   await page.clock.install();
   await page.goto("/app");
   await expect(page.getByTitle("תפריט משתמש")).toBeVisible(LOAD);
+  await waitForGuard(page, before);
 }
 
 test.describe("התנתקות אוטומטית אחרי חוסר פעילות", () => {
@@ -214,9 +232,8 @@ test.describe("התנתקות אוטומטית אחרי חוסר פעילות", 
       const second = await context.newPage();
       await second.goto("/app");
       await expect(second.getByTitle("תפריט משתמש")).toBeVisible(LOAD);
-      // התפריט מגיע כבר מהשרת; השומר של הלשונית השנייה פעיל רק אחרי hydration,
-      // כשהוא רושם את טעינת הדף כפעילות. בלי ההמתנה, מעבר הזמן קודם לו.
-      await expect.poll(() => readActivity(second), LOAD).not.toBe(before);
+      // בלי ההמתנה, מעבר הזמן קודם לשומר של הלשונית השנייה
+      await waitForGuard(second, before);
 
       // Act: חוסר פעילות בשתיהן
       await first.clock.fastForward(INTO_WARNING_MS);

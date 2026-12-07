@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import { createServiceClient } from "../shidduchim/fixtures";
 
+/** מעבר לעמוד אחר בשרת הפיתוח של ה-CI אורך יותר מברירת המחדל של expect */
+const LOAD = { timeout: 15_000 };
+
 /**
  * ניהול: צפייה בקובץ ההסכמה בגודל מלא, ועמודת "מטרת ההרשמה" ברשימת
  * המשתמשים ובפרטי המשתמש.
@@ -73,9 +76,10 @@ test.describe("ניהול — קובץ הסכמה ומטרת הרשמה", () => 
     // Assert
     // ברשימה (תצוגת הכרטיסים) יש גם תוויות "מטרת ההרשמה:", לכן ממתינים
     // שעמוד הפרטים עצמו יוצג לפני הבדיקה.
-    await expect(
-      page.getByRole("heading", { name: "מידע בסיסי" }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/admin\/users\/[^/?]+$/, LOAD);
+    await expect(page.getByRole("heading", { name: "מידע בסיסי" })).toBeVisible(
+      LOAD,
+    );
     // מוצג בשורה אחת עם הערך; מקף כשהמשתמש נוצר בלי מטרת הרשמה.
     await expect(page.getByText(/^מטרת ההרשמה:\s+\S/)).toBeVisible();
   });
