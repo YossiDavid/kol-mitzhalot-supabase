@@ -261,6 +261,10 @@ test.describe("כרטיס צד שלישי - הנהלה", () => {
     page,
     browser,
   }) => {
+    // שני משתמשים, ודף הכרטיס הכבד נטען ומתרענן כמה פעמים - בשרת הפיתוח זה
+    // חורג מ-30 שניות
+    test.slow();
+
     // Arrange + Act
     await page.goto(`/app/students/${cardId}`);
 
@@ -282,9 +286,11 @@ test.describe("כרטיס צד שלישי - הנהלה", () => {
       .click();
     const response = await approvalResponse;
     expect(response.status(), await response.text()).toBe(200);
+    // המצב מתעדכן רק אחרי router.refresh, שמרנדר מחדש את הדף כולו בשרת
     await expect(page.getByTestId("approval-full_display")).toHaveAttribute(
       "data-approved",
       "true",
+      { timeout: 15_000 },
     );
 
     // Assert - DB, התראה לממלא, ותצוגת שדכן
