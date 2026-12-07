@@ -5,6 +5,12 @@ import {
   roomContextTitle,
 } from "@/features/chats/lib/room-context";
 import { getDisplayName } from "@/features/chats/lib/user-display";
+import {
+  LAST_MESSAGE_EMBED,
+  fetchUsersMetadata,
+  firstEmbedded,
+  selectMyRooms,
+} from "@/features/chats/lib/my-rooms";
 import type { ApplicationStatus } from "@/lib/application-status";
 import { describeZodIssues } from "@/lib/describe-zod-issues";
 import { describeSupabaseError } from "@/lib/supabase/describe-error";
@@ -223,71 +229,23 @@ function chatRoomsOrNull<T>(
 
 /** חדרי הצ'אט של המשתמש, החדש קודם. שגיאה מחזירה null (שונה מרשימה ריקה) */
 async function getChatRooms(supabase: ServerSupabase, userId: string) {
-  // עמודות ההקשר (כללי/כרטיס/הצעה) מבדילות בין כמה שיחות עם אותו אדם
+  // עמודות ההקשר (כללי/כרטיס/הצעה) מבדילות בין כמה שיחות עם אותו אדם.
+  // ההודעה האחרונה מגיעה עם החדר - בלי רשימת מזהי הודעות ב-URL.
   const roomColumns =
-    "room_id, user_a, user_b, last_message_id, context_kind, student_id, shidduch_id, context_label";
+    `room_id, user_a, user_b, last_message_id, context_kind, student_id, shidduch_id, context_label, ${LAST_MESSAGE_EMBED}` as const;
 
-  // קודם החדרים שהמשתמש משתתף בהם
-  const { data: participants, error: participantsError } = await supabase
-    .from("chat_room_participants")
-    .select("room_id, joined_at")
-    .eq("user_id", userId)
-    .is("deleted_before", null);
-
-  if (participantsError) {
-    console.error(
-      "[dashboard/chat-participants]",
-      describeSupabaseError(participantsError),
-    );
-    return null;
-  }
-
-  if (participants && participants.length > 0) {
-    const { data, error } = await supabase
-      .from("chat_rooms")
-      .select(roomColumns)
-      .in(
-        "room_id",
-        participants.map((p) => p.room_id),
-      )
-      .order("last_message_at", { ascending: false, nullsFirst: false });
-    return chatRoomsOrNull(data, error);
-  }
+  // קודם החדרים שהמשתמש משתתף בהם (join על שורת המשתתף, לא in.(…) ב-URL)
+  const { data, error } = await selectMyRooms(supabase, userId, roomColumns);
+  if (error || (data && data.length > 0)) return chatRoomsOrNull(data, error);
 
   // fallback: query by user_a/user_b directly
-  const { data, error } = await supabase
+  const fallback = await supabase
     .from("chat_rooms")
     .select(roomColumns)
     .or(`user_a.eq.${userId},user_b.eq.${userId}`)
     .order("last_message_at", { ascending: false, nullsFirst: false });
-  return chatRoomsOrNull(data, error);
+  return chatRoomsOrNull(fallback.data, fallback.error);
 }
-
-/** ההודעה האחרונה של כל חדר, בשאילתה אחת. הודעה שלא נמצאה - חסרה מהמפה */
-async function getLastMessagesById(
-  supabase: ServerSupabase,
-  messageIds: string[],
-) {
-  if (messageIds.length === 0) return new Map<string, LastMessage>();
-
-  const { data, error } = await supabase
-    .from("chat_messages")
-    .select("message_id, content, created_at, sender_id")
-    .in("message_id", messageIds);
-
-  // ההודעות האחרונות הן קישוט לשורה: בלעדיהן השיחות עדיין מוצגות
-  if (error) {
-    console.error("[dashboard/last-messages]", describeSupabaseError(error));
-  }
-
-  return new Map((data ?? []).map((message) => [message.message_id, message]));
-}
-
-type LastMessage = {
-  message_id: string;
-  content: string | null;
-  created_at: string | null;
-};
 
 type OtherUserMetadata = {
   firstName?: string;
@@ -295,25 +253,20 @@ type OtherUserMetadata = {
   avatar_url?: string;
 } | null;
 
-/** שמות הצד השני בכל השיחות בקריאה אחת (get_users_metadata) */
+/** שמות הצד השני בכל השיחות (get_users_metadata, באצוות עד התקרה שלה) */
 async function getOtherUsersMetadata(
   supabase: ServerSupabase,
   otherUserIds: readonly string[],
 ): Promise<Map<string, OtherUserMetadata>> {
-  if (otherUserIds.length === 0) return new Map();
-  const { data, error } = await supabase.rpc("get_users_metadata", {
-    target_user_ids: [...otherUserIds],
-  });
+  const { byId, error } = await fetchUsersMetadata<OtherUserMetadata>(
+    supabase,
+    otherUserIds,
+  );
   // השמות הם קישוט לשורה: בלעדיהם השיחות עדיין מוצגות
   if (error) {
     console.error("[dashboard/chat-names]", describeSupabaseError(error));
-    return new Map();
   }
-  return new Map(
-    ((data ?? []) as { user_id: string; metadata: OtherUserMetadata }[]).map(
-      (row) => [row.user_id, row.metadata],
-    ),
-  );
+  return byId;
 }
 
 /**
@@ -327,10 +280,6 @@ export async function getChatsWithLastMessage(
   const chatRooms = await getChatRooms(supabase, userId);
   if (!chatRooms) return { chats: [], failed: true };
 
-  const messageIds = chatRooms.flatMap((room) =>
-    room.last_message_id ? [room.last_message_id] : [],
-  );
-
   const otherUserIdOf = (room: (typeof chatRooms)[number]) =>
     room.user_a === userId ? room.user_b : room.user_a;
   const otherUserIds = chatRooms.flatMap((room) => {
@@ -338,11 +287,7 @@ export async function getChatsWithLastMessage(
     return id ? [id] : [];
   });
 
-  // ההודעות ושמות הצד השני לא תלויים זה בזה - נשלפים במקביל
-  const [lastMessages, metadataById] = await Promise.all([
-    getLastMessagesById(supabase, messageIds),
-    getOtherUsersMetadata(supabase, otherUserIds),
-  ]);
+  const metadataById = await getOtherUsersMetadata(supabase, otherUserIds);
   const chats = chatRooms.map((room) => {
     const otherUserId = otherUserIdOf(room);
     if (!otherUserId) return null;
@@ -352,9 +297,7 @@ export async function getChatsWithLastMessage(
   const rows = chats.flatMap((chat) => {
     if (!chat) return [];
     const { room, userData } = chat;
-    const lastMsg = room.last_message_id
-      ? lastMessages.get(room.last_message_id)
-      : null;
+    const lastMsg = firstEmbedded(room.last_message);
     const context = parseRoomContext(room);
     return [
       {
