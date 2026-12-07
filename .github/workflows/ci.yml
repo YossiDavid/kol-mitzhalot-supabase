@@ -27,11 +27,37 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # ה-build מרנדר מראש דפים שפונים למסד (למשל אימייל המערכת בתחתית), ולכן
+      # צריך מסד בסכמה הנוכחית. פרויקט הבדיקות המרוחק נסחף (חסרה בו
+      # get_contact_email) והפיל את ה-build, כמו שהפיל קודם את ה-E2E. מסד
+      # מקומי שנבנה מהמיגרציות אינו יכול להיסחף.
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.105.0
+
+      - name: Start local Supabase
+        run: supabase start
+
+      - name: Apply migrations and seed
+        run: supabase db reset
+
+      # בכוונה בלי SUPABASE_SERVICE_ROLE_KEY: דף שמשתמש ב-service role בזמן
+      # ה-build היה צורב נתונים פרטיים ב-HTML הסטטי, וכך הוא נופל כאן במקום
+      # לעבור בשקט ב-Vercel (שם המפתח מוגדר).
+      - name: Export local Supabase credentials
+        run: |
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^[A-Z_0-9]+=')"
+          : "${API_URL:?supabase status did not report API_URL}"
+          : "${PUBLISHABLE_KEY:?supabase status did not report PUBLISHABLE_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+          } >> "$GITHUB_ENV"
+
       - name: Build
         run: pnpm build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
   e2e:
