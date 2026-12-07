@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { SHADCHAN_FEE_NOTICE } from "../../../features/admin/lib/shadchan-announcement";
 import { COMPLETE_IDENTITY_COLUMNS } from "../helpers/shadchan-form";
@@ -39,6 +39,15 @@ async function seedShadchanInfo(
     ...overrides,
   });
   if (error) throw new Error(`יצירת שדכן: ${error.message}`);
+}
+
+/**
+ * רשימת השדכנים, מוכנה ללחיצה. ממתינים ל-load ולא ל-domcontentloaded: הסקריפטים
+ * של Next.js נטענים async, ו-domcontentloaded לא מחכה להם. לחיצה לפני שנטענו
+ * נבלעת - הדיאלוג לא נפתח, והבדיקה מחכה לו עד שהזמן נגמר.
+ */
+async function gotoShadchanim(page: Page): Promise<void> {
+  await page.goto("/app/admin/shadchanim", { waitUntil: "load", ...LOAD });
 }
 
 async function announcementTitles(userId: string): Promise<string[]> {
@@ -94,10 +103,7 @@ test.describe("הודעה לכל השדכנים", () => {
     page,
   }) => {
     // Arrange
-    await page.goto("/app/admin/shadchanim", {
-      waitUntil: "domcontentloaded",
-      ...LOAD,
-    });
+    await gotoShadchanim(page);
     await page
       .getByRole("button", { name: "שליחת הודעה לכל השדכנים" })
       .click(LOAD);
@@ -139,10 +145,7 @@ test.describe("הודעה לכל השדכנים", () => {
 
   test("ביטול באישור מחזיר לעריכה בלי לשלוח", async ({ page }) => {
     // Arrange
-    await page.goto("/app/admin/shadchanim", {
-      waitUntil: "domcontentloaded",
-      ...LOAD,
-    });
+    await gotoShadchanim(page);
     await page
       .getByRole("button", { name: "שליחת הודעה לכל השדכנים" })
       .click(LOAD);
