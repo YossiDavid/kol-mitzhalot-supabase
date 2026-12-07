@@ -61,7 +61,7 @@ export function PersonGroup({
             <span
               className={cn(
                 "truncate text-body-sm text-foreground",
-                hasUnread ? "font-bold" : "font-semibold",
+                hasUnread ? "font-bold" : "font-normal",
               )}
             >
               {group.name}

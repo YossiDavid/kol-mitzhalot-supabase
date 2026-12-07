@@ -106,7 +106,7 @@ export const RoomRow = React.memo(function RoomRow({
               <span
                 className={cn(
                   "truncate text-body-sm",
-                  isUnread ? "font-bold" : "font-semibold",
+                  isUnread ? "font-bold" : "font-normal",
                   isActive ? "text-primary" : "text-foreground",
                 )}
               >
