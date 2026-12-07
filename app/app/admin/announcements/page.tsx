@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { unstable_noStore as noStore } from "next/cache";
+import { connection } from "next/server";
 
 import { Box, Page, PageHeader } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,10 @@ import { formatDateTimeIsrael } from "@/lib/relative-time";
 // ההרשאה נאכפת ב-app/app/admin/layout.tsx; הנתונים נשלפים ב-service role
 
 async function AnnouncementsList() {
-  noStore();
+  // service role לא קורא cookies, ולכן בלי connection() הרשימה (כולל שמות
+  // הקוראים) רונדרה בזמן ה-build ונצרבה ב-HTML הסטטי. noStore() לא עוצר
+  // רינדור מוקדם תחת cacheComponents.
+  await connection();
   const rows = await loadAnnouncementsReport();
   if (rows.length === 0) {
     return (
