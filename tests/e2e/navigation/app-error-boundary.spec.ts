@@ -11,12 +11,15 @@ import {
   renderToHtml,
   installReactJsxRuntime,
 } from "../helpers/render-component";
+// ייבוא סטטי ולא import() בתוך הבדיקה: Playwright ממפה את "@/" רק בקבצים
+// שנטענים בזמן איסוף הבדיקות, ורכיב שנטען בזמן ריצה נפל ב-
+// Cannot find module '@/components/ui/button'
+import AppError from "../../../app/app/error";
 
 test.describe("גבול השגיאות של האפליקציה", () => {
   test("מציג הודעה בעברית, 'נסו שוב' וקישור חזרה לעמוד הראשי", async () => {
     // Arrange
     installReactJsxRuntime();
-    const { default: AppError } = await import("../../../app/app/error");
     const error = Object.assign(new Error("boom"), { digest: "abc123" });
 
     // Act

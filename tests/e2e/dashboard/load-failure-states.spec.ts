@@ -22,6 +22,14 @@ import {
   getRecentShidduchim,
 } from "../../../features/dashboard/lib/queries";
 import { getMyProposals } from "../../../features/shidduchim/lib/proposals-data";
+// ייבוא סטטי ולא import() בתוך הבדיקה: Playwright ממפה את "@/" רק בקבצים
+// שנטענים בזמן איסוף הבדיקות, ורכיב שנטען בזמן ריצה נפל ב-
+// Cannot find module '@/components/ui/button'
+import ShadchanChat from "../../../features/dashboard/components/shadchan/chat";
+import ShadchanActiveShidduchim from "../../../features/dashboard/components/shadchan/active-shidduchim";
+import UserActiveShidduchim from "../../../features/dashboard/components/user/active-shidduchim";
+import UserChat from "../../../features/dashboard/components/user/chat";
+import { ProposalsLoadFailed } from "../../../features/shidduchim/components/proposals-load-failed";
 
 type Outcome = { data: unknown; error: { message: string } | null };
 
@@ -43,23 +51,15 @@ function fakeSupabase<T>(outcome: Outcome): T {
 const FAILURE: Outcome = { data: null, error: { message: "boom" } };
 const EMPTY: Outcome = { data: [], error: null };
 
-/** רכיבי האפליקציה נטענים רק אחרי החלפת ה-jsx-runtime של Playwright */
+/** רכיבי האפליקציה מרונדרים רק אחרי החלפת ה-jsx-runtime של Playwright */
 async function loadComponents() {
   installReactJsxRuntime();
-  const [shadchanChat, shadchanShidduchim, userShidduchim, userChat, failed] =
-    await Promise.all([
-      import("../../../features/dashboard/components/shadchan/chat"),
-      import("../../../features/dashboard/components/shadchan/active-shidduchim"),
-      import("../../../features/dashboard/components/user/active-shidduchim"),
-      import("../../../features/dashboard/components/user/chat"),
-      import("../../../features/shidduchim/components/proposals-load-failed"),
-    ]);
   return {
-    ShadchanChat: shadchanChat.default,
-    ShadchanActiveShidduchim: shadchanShidduchim.default,
-    UserActiveShidduchim: userShidduchim.default,
-    UserChat: userChat.default,
-    ProposalsLoadFailed: failed.ProposalsLoadFailed,
+    ShadchanChat,
+    ShadchanActiveShidduchim,
+    UserActiveShidduchim,
+    UserChat,
+    ProposalsLoadFailed,
   };
 }
 
