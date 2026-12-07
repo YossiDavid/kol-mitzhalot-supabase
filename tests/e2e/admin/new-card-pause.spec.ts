@@ -78,7 +78,9 @@ test.describe("השהיית כרטיס חדש מבקרת האישור", () => {
     page,
   }) => {
     // Arrange
-    await page.goto(QUEUE_PATH, { waitUntil: "domcontentloaded", ...LOAD });
+    // load ולא domcontentloaded: הסקריפטים של Next.js נטענים async, והשורה
+    // מוצגת עוד לפניהם. לחיצה לפני שנטענו נבלעת - הדיאלוג לא נפתח.
+    await page.goto(QUEUE_PATH, { waitUntil: "load", ...LOAD });
     await expect(queueRow(page)).toBeVisible(LOAD);
     // DataTable מרנדר גם תצוגת מובייל - מצמצמים לשורת הטבלה
     const badge = queueRow(page).getByTestId(`paused-badge-${cardId}`);
