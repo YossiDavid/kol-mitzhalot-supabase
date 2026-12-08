@@ -114,12 +114,19 @@ test.describe("הענקת תפקיד צוות בעורך התפקידים", () =
 
   /** מחזיר את המשתמש למצב "בלי תפקידים, בלי שיוכים, בלי בקשה" */
   async function resetStaffUser() {
-    await admin.from("staff_institutions").delete().eq("user_id", staffId);
-    await admin.from("staff_info").delete().eq("user_id", staffId);
+    const cleared = await admin
+      .from("staff_institutions")
+      .delete()
+      .eq("user_id", staffId);
+    if (cleared.error)
+      throw new Error(`ניקוי שיוכים: ${cleared.error.message}`);
+    const info = await admin.from("staff_info").delete().eq("user_id", staffId);
+    if (info.error) throw new Error(`ניקוי staff_info: ${info.error.message}`);
     const { data } = await admin.auth.admin.getUserById(staffId);
-    await admin.auth.admin.updateUserById(staffId, {
+    const { error } = await admin.auth.admin.updateUserById(staffId, {
       app_metadata: { ...data.user?.app_metadata, roles: [] },
     });
+    if (error) throw new Error(`איפוס התפקידים: ${error.message}`);
   }
 
   const patchRoles = (
@@ -272,9 +279,12 @@ test.describe("הענקת תפקיד צוות בעורך התפקידים", () =
   test("תפקיד צוות בלי שיוך: מוצגת אזהרה", async ({ page }) => {
     // Arrange - מצב שבור קיים: תפקיד בלי שיוך
     await resetStaffUser();
-    await admin.auth.admin.updateUserById(staffId, {
-      app_metadata: { roles: ["staff"] },
-    });
+    const { data: updated, error } = await admin.auth.admin.updateUserById(
+      staffId,
+      { app_metadata: { roles: ["staff"] } },
+    );
+    expect(error).toBeNull();
+    expect(updated.user?.app_metadata?.roles).toEqual(["staff"]);
 
     // Act
     await page.goto(`/app/admin/users/${staffId}`);
@@ -311,8 +321,17 @@ test.describe("הענקת תפקיד צוות בעורך התפקידים", () =
     // Assert
     await expect(page.getByText(MISSING_INSTITUTION_TEXT)).toHaveCount(0);
     await expect(save).toBeEnabled();
+    // ממתינים לסוף השמירה ולא רק לשיוך: השרת כותב את התפקיד אחרי השיוך, וכניסה
+    // של איש הצוות (canSee) בדיוק בזמן הכתיבה דורסת ב-GoTrue את התפקיד החדש
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/v1/admin/users/${staffId}/roles`) &&
+        response.request().method() === "PATCH",
+    );
     await save.click();
-    await expect.poll(links).toEqual([institutionA]);
-    await expect.poll(async () => canSee(studentA)).toBe(true);
+    const response = await saved;
+    expect(response.ok(), await response.text()).toBe(true);
+    expect(await links()).toEqual([institutionA]);
+    expect(await canSee(studentA)).toBe(true);
   });
 });
