@@ -128,6 +128,18 @@ jobs:
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
       # ב-CI המדווח הוא github, ולכן playwright-report לא נוצר. הראיות נמצאות
+      # תמונת הדף בזמן הכישלון (error-context.md) של כל ניסיון שנכשל, גם של
+      # בדיקה שעברה בניסיון החוזר - ישר בלוג, בלי להוריד את ה-artifact
+      - name: Print failure page snapshots
+        if: always()
+        run: |
+          [ -d test-results ] || exit 0
+          find test-results -name error-context.md | sort | while read -r file; do
+            echo "::group::$file"
+            cat "$file"
+            echo "::endgroup::"
+          done
+
       # ב-test-results: הקשר השגיאה וצילום המסך של הניסיון שנכשל, וה-trace
       # והווידאו של הניסיון החוזר. מעלים גם כשהריצה עוברת - בדיקה שנכשלה ועברה
       # בניסיון החוזר משאירה ראיות רק כאן. בלי כישלונות התיקייה כמעט ריקה.
