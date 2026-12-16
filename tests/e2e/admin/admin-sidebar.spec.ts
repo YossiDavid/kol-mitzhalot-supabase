@@ -35,6 +35,7 @@ const SECTIONS: readonly SectionSpec[] = [
       ["כרטיסים חדשים לאישור", "/app/admin/new-cards"],
       ["כרטיסי צד שלישי", "/app/admin/third-party-cards"],
       ["בקשות צפייה בתמונה", "/app/admin/photo-requests"],
+      ["העברות ניהול כרטיס", "/app/admin/card-transfers"],
       ["דיווחים על כרטיסים", "/app/admin/card-reports"],
       ["כל ההצעות", "/app/admin/proposals"],
       ["שיוך מוסד המוני", "/app/admin/students/institutions"],

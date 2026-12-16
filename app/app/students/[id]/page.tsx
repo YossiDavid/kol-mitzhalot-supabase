@@ -54,6 +54,8 @@ import {
 } from "@/features/students/lib/card-approval";
 import { CardApprovalBanner } from "@/features/students/components/card/card-approval-banner";
 import { CardApprovalControls } from "@/features/admin/components/card-approval-controls";
+import { CardTransferPanel } from "@/features/card-transfers/components/card-transfer-panel";
+import { loadCardTransferSummary } from "@/features/card-transfers/lib/load-card-transfer-panel";
 import { recordStudentCardView } from "@/features/students/lib/record-card-view";
 import { canOpenPublicShare } from "@/features/students/lib/public-share-gate";
 import {
@@ -390,6 +392,17 @@ async function StudentPageContent({
     (isShadchan || isAdmin || student.user_id === user.id)
       ? await loadCardSiblings(student, { isAdmin })
       : [];
+  // העברת ניהול: למנהל הכרטיס ולמנהל מערכת, בכרטיס המלא בלבד
+  const transferViewer: "owner" | "admin" | null = isProposalView
+    ? null
+    : isAdmin
+      ? "admin"
+      : student.user_id === user.id
+        ? "owner"
+        : null;
+  const cardTransfer = transferViewer
+    ? await loadCardTransferSummary(student.id)
+    : null;
   const approvingAdminNames =
     isAdmin && approval?.card_for === "other"
       ? await Promise.all([
@@ -442,6 +455,14 @@ async function StudentPageContent({
             hold={matchmakingHold}
             canManage={canManageHold}
           />
+          {transferViewer && (
+            <CardTransferPanel
+              studentId={student.id}
+              studentName={`${student.first_name} ${student.last_name}`}
+              viewer={transferViewer}
+              transfer={cardTransfer}
+            />
+          )}
           <SiblingsSection siblings={siblings} />
           {cardProposals && (
             <CardProposalsSection

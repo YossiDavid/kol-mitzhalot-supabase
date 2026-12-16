@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   BookOpen,
   FileText,
   Flame,
@@ -102,6 +103,11 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
         title: "בקשות צפייה בתמונה",
         url: "/app/admin/photo-requests",
         icon: ImageIcon,
+      },
+      {
+        title: "העברות ניהול כרטיס",
+        url: "/app/admin/card-transfers",
+        icon: ArrowLeftRight,
       },
       {
         title: "דיווחים על כרטיסים",
