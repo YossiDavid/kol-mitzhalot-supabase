@@ -122,6 +122,16 @@ export function PersonalArea({
         >
           {CARD_GUIDANCE_SHORT}
         </p>
+        <p className="mb-3 text-body-sm text-muted-foreground">
+          כרטיס כבר קיים במערכת ואתם אמורים לנהל אותו?{" "}
+          <Link
+            href="/app/card-transfer/request"
+            className="font-medium text-foreground underline underline-offset-2"
+            data-testid="card-transfer-request-link"
+          >
+            בקשת העברת ניהול
+          </Link>
+        </p>
         <Children
           childs={ownCards}
           caption={ownCardsHeading(ownCards)}

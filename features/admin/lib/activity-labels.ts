@@ -24,6 +24,7 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   "student.deleted": "כרטיס נמחק",
   "student.restored": "כרטיס שוחזר",
   "student.purged": "כרטיס נמחק לצמיתות",
+  "student.transferred": "ניהול הכרטיס הועבר",
   "student.personal_status": "סטטוס אישי השתנה",
   "student.in_shidduchim": "השתתפות בשידוכים השתנתה",
   "shidduch.created": "הצעה נוצרה",

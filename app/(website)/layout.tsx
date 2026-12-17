@@ -3,6 +3,7 @@ import Header from "@/components/layout/header"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { Suspense } from "react"
 import { SiteStructuredData } from "@/components/website/site-structured-data"
+import Analytics from "@/components/website/google-analytics"
 
 export default async function WebsiteLayout({ children }: { children: React.ReactNode }) {
 	return (
@@ -17,6 +18,8 @@ export default async function WebsiteLayout({ children }: { children: React.Reac
 					<Footer variant="website" />
 				</Suspense>
 			</div>
+			{/* האנליטיקה נטענת רק באתר הציבורי: לא במערכת המחוברת ולא בעמודי ההתחברות */}
+			<Analytics />
 		</SidebarProvider>
 	)
 }

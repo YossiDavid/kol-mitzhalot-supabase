@@ -15,7 +15,6 @@ import { getRoles, getUser } from "@/lib/user";
 import { readSignupPurpose } from "@/features/auth/lib/signup-purpose";
 import { getPhoneVerificationEnabled } from "@/lib/system-settings";
 import { UnreadChatsProvider } from "@/features/chats/lib/unread-chats-context";
-import Analytics from "@/components/website/google-analytics";
 import { TermsGateDialog } from "@/features/auth/components/terms-gate-dialog";
 import { resolveTermsGate } from "@/features/auth/lib/terms-gate";
 import { ShidduchCelebration } from "@/features/engagements/components/shidduch-celebration";
