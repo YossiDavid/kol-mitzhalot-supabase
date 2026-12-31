@@ -70,6 +70,34 @@ export function applyLatestPage(
   };
 }
 
+/**
+ * העמוד העדכני אחרי נפילת חיבור. אם הוא נפגש עם מה שכבר נטען, הוא מתמזג איתו
+ * והודעות ישנות שנטענו נשארות. אם הוחמצו יותר הודעות מעמוד שלם, מתחילים
+ * מהעמוד החדש כדי שלא יישאר חור באמצע השיחה.
+ */
+export function applyMissedPage(
+  state: ThreadState,
+  page: { messages: Message[]; hasOlder: boolean },
+): ThreadState {
+  const fetchedIds = new Set(page.messages.map((m) => m.message_id));
+  const overlapStart = state.messages.findIndex((m) =>
+    fetchedIds.has(m.message_id),
+  );
+  if (overlapStart === -1 && page.hasOlder) {
+    return { ...state, ...page, isLoaded: true };
+  }
+  const older = state.messages.slice(0, Math.max(0, overlapStart));
+  const arrivedMeanwhile = state.messages
+    .slice(older.length)
+    .filter((m) => !fetchedIds.has(m.message_id));
+  return {
+    ...state,
+    messages: [...older, ...page.messages, ...arrivedMeanwhile],
+    hasOlder: older.length > 0 ? state.hasOlder : page.hasOlder,
+    isLoaded: true,
+  };
+}
+
 /** עמוד של הודעות ישנות יותר מצורף בראש הרשימה, בלי הודעות שכבר נטענו */
 export function applyOlderPage(
   state: ThreadState,

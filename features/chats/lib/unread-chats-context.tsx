@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { useUserEvents } from "@/features/realtime/lib/user-events";
 import { createClient } from "@/lib/supabase/client";
 import {
   haveSameRoomIds,
@@ -119,36 +120,6 @@ export function UnreadChatsProvider({
     // ההרשמה לערוץ אם זו מגיעה מהר
     refresh();
 
-    const channel = supabase
-      .channel(`unread-chats:${userId}`)
-      // RLS מצמצם את האירועים להודעות בשיחות שלי. הודעה שאני שלחתי לא
-      // משנה את הספירה.
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "chat_messages" },
-        (payload) => {
-          const row = payload.new as { sender_id?: string };
-          if (row.sender_id === userId) return;
-          refresh();
-        },
-      )
-      // סימון קריאה. ה-filter נחוץ: מדיניות ה-SELECT מתירה לי לראות גם את
-      // שורת הצד השני באותה שיחה, וקריאה שלו אינה נוגעת לתג שלי.
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "chat_room_participants",
-          filter: `user_id=eq.${userId}`,
-        },
-        () => refresh(),
-      )
-      .subscribe((status) => {
-        // הודעה שנכנסה בין הטעינה הראשונה להרשמה לא תגיע כאירוע
-        if (status === "SUBSCRIBED") refresh();
-      });
-
     // רשת ביטחון לערוץ שנפל (מכשיר שישן, רשת שהתנתקה)
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") refresh();
@@ -158,9 +129,18 @@ export function UnreadChatsProvider({
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      void supabase.removeChannel(channel);
     };
-  }, [supabase, userId, load, refresh]);
+  }, [userId, refresh]);
+
+  useUserEvents(userId, {
+    // הודעה שאני שלחתי לא משנה את הספירה
+    onChatMessage: ({ operation, message }) => {
+      if (operation === "INSERT" && message.sender_id !== userId) refresh();
+    },
+    onChatParticipant: refresh,
+    // הודעה שנכנסה בין הטעינה הראשונה לחיבור לא תגיע כאירוע
+    onConnected: refresh,
+  });
 
   const value = React.useMemo(
     () => ({

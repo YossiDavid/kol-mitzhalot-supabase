@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { useUserEvents } from "@/features/realtime/lib/user-events";
 import { ADMIN_ANNOUNCEMENT_NOTIFICATION_TYPE } from "@/features/admin/lib/shadchan-announcement";
 
 export type Notification = {
@@ -64,58 +65,53 @@ export function NotificationBell({ userId }: { userId: string }) {
 
   // טעינה ראשונית. הסינון על user_id חובה: מדיניות ה-RLS מתירה למנהל לקרוא
   // התראות של כל המשתמשים, ובלי הסינון הפעמון של מנהל הציג התראות של אחרים.
+  const load = React.useCallback(async (): Promise<Notification[] | null> => {
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("id, type, title, body, link, created_at, read_at")
+      .eq("user_id", userId)
+      .is("read_at", null)
+      .order("created_at", { ascending: false })
+      .limit(FETCH_LIMIT);
+    return error ? null : ((data ?? []) as Notification[]);
+  }, [supabase, userId]);
+
   React.useEffect(() => {
     let isMounted = true;
-
-    async function load() {
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("id, type, title, body, link, created_at, read_at")
-        .eq("user_id", userId)
-        .is("read_at", null)
-        .order("created_at", { ascending: false })
-        .limit(FETCH_LIMIT);
-
-      if (!isMounted || error) return;
-      setItems((data ?? []) as Notification[]);
-    }
-
-    void load();
+    void load().then((loaded) => {
+      if (isMounted && loaded) setItems(loaded);
+    });
     return () => {
       isMounted = false;
     };
-  }, [supabase, userId]);
+  }, [load]);
 
-  // Realtime — מסונן בצד השרת לפי הנמען, בניגוד לסינון בצד הלקוח
-  // שנעשה ב-room-list. כאן זה גם חוסך תעבורה וגם מדויק יותר.
-  React.useEffect(() => {
-    if (!userId) return;
+  const addItems = React.useCallback((incoming: readonly Notification[]) => {
+    setItems((prev) => {
+      const fresh = incoming.filter(
+        (item) => !prev.some((known) => known.id === item.id),
+      );
+      return fresh.length === 0
+        ? prev
+        : [...fresh, ...prev].slice(0, FETCH_LIMIT);
+    });
+  }, []);
 
-    const channel = supabase
-      .channel(`notifications:${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const incoming = payload.new as Notification;
-          setItems((prev) =>
-            prev.some((n) => n.id === incoming.id)
-              ? prev
-              : [incoming, ...prev].slice(0, FETCH_LIMIT),
-          );
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [supabase, userId]);
+  // הערוץ פרטי למשתמש, ולכן מגיעות רק התראות שלו
+  useUserEvents(userId, {
+    onNotification: (item) => {
+      if (typeof item.id === "string") {
+        addItems([item as unknown as Notification]);
+      }
+    },
+    // החיבור נפל וחזר: משלימים התראות שנוצרו בינתיים
+    onConnected: (isRecovery) => {
+      if (!isRecovery) return;
+      void load().then((loaded) => {
+        if (loaded) addItems(loaded);
+      });
+    },
+  });
 
   // סימון כנקראו בפתיחת הפופאובר. מעדכנים אופטימית ומגלגלים אחורה
   // בכישלון, כדי שהנקודה לא תיעלם על סמך כתיבה שלא הצליחה.
