@@ -12,6 +12,8 @@ export type UnreadRoomRow = {
   /** סימון עצמי "לטיפול בהמשך". גובר על החישוב הנגזר. */
   marked_unread_at: string | null;
   last_message: { sender_id: string; created_at: string } | null;
+  /** ההצעה שהשיחה עוסקת בה, והצד השני. null בשיחה שאינה על הצעה. */
+  proposal: { shidduchId: string; otherUserId: string } | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,11 +33,26 @@ function parseLastMessage(room: unknown): UnreadRoomRow["last_message"] {
     : null;
 }
 
+function parseProposal(
+  room: unknown,
+  userId: string,
+): UnreadRoomRow["proposal"] {
+  if (!isRecord(room) || room.context_kind !== "shidduch") return null;
+  const shidduchId = asString(room.shidduch_id);
+  const otherUserId = asString(
+    room.user_a === userId ? room.user_b : room.user_a,
+  );
+  return shidduchId && otherUserId ? { shidduchId, otherUserId } : null;
+}
+
 /**
  * תשובת השאילתה מגיעה מהרשת, ולכן מאומתת כאן שורה-שורה. שורה בלי room_id
  * נזרקת; שיחה שההודעה האחרונה בה אינה גלויה לי (RLS) נחשבת בלי הודעות.
  */
-export function parseUnreadRoomRows(data: unknown): UnreadRoomRow[] {
+export function parseUnreadRoomRows(
+  data: unknown,
+  userId: string,
+): UnreadRoomRow[] {
   if (!Array.isArray(data)) return [];
   return data.flatMap((row): UnreadRoomRow[] => {
     if (!isRecord(row)) return [];
@@ -47,6 +64,7 @@ export function parseUnreadRoomRows(data: unknown): UnreadRoomRow[] {
         last_read_at: asString(row.last_read_at),
         marked_unread_at: asString(row.marked_unread_at),
         last_message: parseLastMessage(row.room),
+        proposal: parseProposal(row.room, userId),
       },
     ];
   });
@@ -78,6 +96,20 @@ export function selectUnreadRoomIds(
 ): ReadonlySet<string> {
   return new Set(
     rows.filter((row) => isRoomUnread(row, userId)).map((row) => row.room_id),
+  );
+}
+
+/** הצעה -> הצד השני בשרשור שלה שיש בו הודעה שלא נקראה. */
+export function selectUnreadProposalThreads(
+  rows: readonly UnreadRoomRow[],
+  userId: string,
+): ReadonlyMap<string, string> {
+  return new Map(
+    rows.flatMap((row): [string, string][] =>
+      row.proposal && isRoomUnread(row, userId)
+        ? [[row.proposal.shidduchId, row.proposal.otherUserId]]
+        : [],
+    ),
   );
 }
 

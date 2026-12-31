@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
+import { fetchWithTimeout } from "@/lib/supabase/resilient-fetch";
+
 /**
  * Creates a Supabase Admin Client with service role key
  * This client has admin privileges and can update protected fields like phone_confirmed_at
@@ -18,6 +20,7 @@ export function createAdminClient() {
   }
 
   return createClient(supabaseUrl, supabaseServiceRoleKey, {
+    global: { fetch: fetchWithTimeout },
     auth: {
       autoRefreshToken: false,
       persistSession: false,

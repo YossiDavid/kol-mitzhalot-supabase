@@ -6,33 +6,48 @@ import { createClient } from "@/lib/supabase/client";
 import {
   haveSameRoomIds,
   parseUnreadRoomRows,
+  selectUnreadProposalThreads,
   selectUnreadRoomIds,
 } from "./unread-rooms";
 
 /** רצף הודעות (או הודעה + סימון קריאה) מתאחד לשאילתה אחת. */
 const REFETCH_DEBOUNCE_MS = 400;
 
-const EMPTY_ROOM_IDS: ReadonlySet<string> = new Set<string>();
+type UnreadState = {
+  roomIds: ReadonlySet<string>;
+  proposalThreads: ReadonlyMap<string, string>;
+};
+
+const EMPTY_STATE: UnreadState = {
+  roomIds: new Set(),
+  proposalThreads: new Map(),
+};
 
 /**
  * השורה שלי בכל שיחה, עם ההודעה האחרונה של השיחה. ה-FK נקוב בשמו כי בין
  * chat_rooms ל-chat_messages יש שני קשרים (room_id ו-last_message_id).
  */
 const UNREAD_ROOMS_SELECT =
-  "room_id, last_read_at, marked_unread_at, room:chat_rooms!inner(last_message:chat_messages!chat_rooms_last_message_fk(sender_id, created_at))";
+  "room_id, last_read_at, marked_unread_at, room:chat_rooms!inner(context_kind, shidduch_id, user_a, user_b, last_message:chat_messages!chat_rooms_last_message_fk(sender_id, created_at))";
 
 type UnreadChatsValue = {
   /** מספר השיחות שיש בהן הודעה שלא נקראה */
   count: number;
   /** מזהי אותן שיחות — לסימון השורה ברשימת השיחות ובכרטיסי הדשבורד */
   unreadRoomIds: ReadonlySet<string>;
+  /**
+   * הצעת שידוך -> הצד השני בשרשור שלא נקרא. מגיע מאותה שאילתה, כדי שכרטיס
+   * ברשימת ההצעות לא יצטרך שאילתה משלו.
+   */
+  unreadProposalThreads: ReadonlyMap<string, string>;
   /** טעינה מחדש (מרוסנת) — למשל אחרי סימון שיחה כנקראה */
   refresh: () => void;
 };
 
 const NO_PROVIDER: UnreadChatsValue = {
   count: 0,
-  unreadRoomIds: EMPTY_ROOM_IDS,
+  unreadRoomIds: EMPTY_STATE.roomIds,
+  unreadProposalThreads: EMPTY_STATE.proposalThreads,
   refresh: () => {},
 };
 
@@ -54,8 +69,7 @@ export function UnreadChatsProvider({
   children: React.ReactNode;
 }) {
   const supabase = React.useMemo(() => createClient(), []);
-  const [unreadRoomIds, setUnreadRoomIds] =
-    React.useState<ReadonlySet<string>>(EMPTY_ROOM_IDS);
+  const [unread, setUnread] = React.useState<UnreadState>(EMPTY_STATE);
   // רק התשובה לבקשה האחרונה נקבעת — תשובה ישנה שהגיעה באיחור נזרקת
   const requestSeqRef = React.useRef(0);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,10 +93,14 @@ export function UnreadChatsProvider({
       return;
     }
 
-    const next = selectUnreadRoomIds(parseUnreadRoomRows(data), userId);
+    const rows = parseUnreadRoomRows(data, userId);
+    const roomIds = selectUnreadRoomIds(rows, userId);
+    const proposalThreads = selectUnreadProposalThreads(rows, userId);
     // קבוצה חדשה בכל רענון הייתה מרנדרת מחדש כל שורה ברשימה
-    setUnreadRoomIds((previous) =>
-      haveSameRoomIds(previous, next) ? previous : next,
+    setUnread((previous) =>
+      haveSameRoomIds(previous.roomIds, roomIds)
+        ? previous
+        : { roomIds, proposalThreads },
     );
   }, [supabase, userId]);
 
@@ -145,8 +163,13 @@ export function UnreadChatsProvider({
   }, [supabase, userId, load, refresh]);
 
   const value = React.useMemo(
-    () => ({ count: unreadRoomIds.size, unreadRoomIds, refresh }),
-    [unreadRoomIds, refresh],
+    () => ({
+      count: unread.roomIds.size,
+      unreadRoomIds: unread.roomIds,
+      unreadProposalThreads: unread.proposalThreads,
+      refresh,
+    }),
+    [unread, refresh],
   );
 
   return (
