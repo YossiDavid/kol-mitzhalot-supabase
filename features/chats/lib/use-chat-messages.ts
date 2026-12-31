@@ -4,11 +4,13 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import type { Message } from "@/app/app/chats/types";
+import { useUserEvents } from "@/features/realtime/lib/user-events";
 import { createClient } from "@/lib/supabase/client";
 import {
   CHAT_PAGE_SIZE,
   applyInsert,
   applyLatestPage,
+  applyMissedPage,
   applyOlderPage,
   applyUpdate,
   emptyThread,
@@ -51,11 +53,8 @@ export function useChatMessages(roomId: string, currentUserId: string | null) {
     [roomId],
   );
 
-  React.useEffect(() => {
-    if (!currentUserId) return;
-    let isMounted = true;
-
-    async function fetchLatest() {
+  const fetchLatest = React.useCallback(
+    async (isStillMounted: () => boolean) => {
       const { data, error } = await supabase
         .from("chat_messages")
         .select("*")
@@ -63,47 +62,46 @@ export function useChatMessages(roomId: string, currentUserId: string | null) {
         .order("created_at", { ascending: false })
         .order("message_id", { ascending: false })
         .limit(CHAT_PAGE_SIZE + 1);
-      if (!isMounted) return;
+      if (!isStillMounted()) return null;
       if (error) {
         toast.error(LOAD_FAILED_MESSAGE);
-        update((state) => applyLatestPage(state, splitPage([])));
-        return;
+        return null;
       }
-      update((state) =>
-        applyLatestPage(state, splitPage((data ?? []) as Message[])),
-      );
-    }
+      return splitPage((data ?? []) as Message[]);
+    },
+    [roomId, supabase],
+  );
 
-    void fetchLatest();
+  React.useEffect(() => {
+    if (!currentUserId) return;
+    let isMounted = true;
 
-    const channel = supabase
-      .channel(`messages:${roomId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "chat_messages",
-          filter: `room_id=eq.${roomId}`,
-        },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const row = payload.new as Message;
-            update((state) => applyInsert(state, row));
-          }
-          if (payload.eventType === "UPDATE") {
-            const row = payload.new as Message;
-            update((state) => applyUpdate(state, row));
-          }
-        },
-      )
-      .subscribe();
-
+    void fetchLatest(() => isMounted).then((page) => {
+      if (!isMounted) return;
+      update((state) => applyLatestPage(state, page ?? splitPage([])));
+    });
     return () => {
       isMounted = false;
-      supabase.removeChannel(channel);
     };
-  }, [roomId, currentUserId, supabase, update]);
+  }, [currentUserId, fetchLatest, update]);
+
+  useUserEvents(currentUserId, {
+    onChatMessage: ({ operation, message }) => {
+      if (message.room_id !== roomId) return;
+      update((state) =>
+        operation === "INSERT"
+          ? applyInsert(state, message)
+          : applyUpdate(state, message),
+      );
+    },
+    // החיבור נפל וחזר: משלימים את ההודעות שנשלחו בינתיים
+    onConnected: (isRecovery) => {
+      if (!isRecovery) return;
+      void fetchLatest(() => activeRoomRef.current === roomId).then((page) => {
+        if (page) update((state) => applyMissedPage(state, page));
+      });
+    },
+  });
 
   /** טוען עוד עמוד של הודעות ישנות יותר מהישנה שנטענה. מחזיר אם נוספו הודעות */
   const loadOlder = React.useCallback(async (): Promise<boolean> => {

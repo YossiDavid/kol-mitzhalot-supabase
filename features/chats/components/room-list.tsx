@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useUserEvents } from "@/features/realtime/lib/user-events";
 import { createClient } from "@/lib/supabase/client";
 import type { Room } from "@/app/app/chats/types";
 import {
@@ -39,11 +40,6 @@ import { RoomRow, RoomRowSkeleton } from "./room-row";
 
 const SKELETON_ROWS = 6;
 
-type RoomChangePayload = {
-  room_id?: string;
-  last_message_id?: string | null;
-};
-
 export function RoomList() {
   const supabase = React.useMemo(() => createClient(), []);
   const pathname = usePathname();
@@ -52,6 +48,8 @@ export function RoomList() {
 
   const [rooms, setRooms] = React.useState<Room[]>([]);
   const [loading, setLoading] = React.useState(true);
+  // גדל אחרי שהחיבור החי נפל וחזר, כדי להשלים מה שהוחמץ
+  const [reloadKey, setReloadKey] = React.useState(0);
   const [currentUserId, setCurrentUserId] = React.useState<string | null>(null);
 
   // Fetch user + rooms in a single pass — no extra render cycle waterfall
@@ -78,7 +76,6 @@ export function RoomList() {
 
         if (roomsError) {
           toast.error("שגיאה בטעינת הצ'אטים");
-          if (isMounted) setRooms([]);
           return;
         }
 
@@ -124,69 +121,31 @@ export function RoomList() {
     return () => {
       isMounted = false;
     };
-  }, [supabase]);
+  }, [supabase, reloadKey]);
 
-  // מזהי השיחות לסינון האירועים. ref ולא תלות של ה-effect: העדכון של כל
-  // אירוע משנה את rooms, ותלות בו פתחה את הערוץ מחדש אחרי כל הודעה.
-  const roomIdsRef = React.useRef<ReadonlySet<string>>(new Set());
-  React.useEffect(() => {
-    roomIdsRef.current = new Set(rooms.map((r) => r.room_id));
-  }, [rooms]);
-  const hasRooms = rooms.length > 0;
-
-  // Realtime room updates - ערוץ אחד לכל משך השהות בדף
-  React.useEffect(() => {
-    if (!currentUserId || !hasRooms) return;
-
-    const channel = supabase
-      .channel(`rooms:${currentUserId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_rooms" },
-        async (payload) => {
-          const updated = payload.new as RoomChangePayload;
-          if (!updated?.room_id || !roomIdsRef.current.has(updated.room_id)) {
-            return;
-          }
-
-          let lastMessage: string | null = null;
-          let lastAt: string | null = null;
-          if (updated.last_message_id) {
-            const { data: lastMsg, error } = await supabase
-              .from("chat_messages")
-              .select("content, created_at")
-              .eq("message_id", updated.last_message_id)
-              .maybeSingle();
-            if (!error && lastMsg) {
-              lastMessage = lastMsg.content;
-              lastAt = lastMsg.created_at;
-            }
-          }
-
-          // מיון לפי זמן ההודעה האחרונה בפועל. קודם המיון היה לפי עצם
-          // קיומו של lastAt, כך ששיחה שקיבלה הודעה לא עלתה לראש הרשימה.
-          setRooms((prev) =>
-            prev
-              .map((r) =>
-                r.room_id === updated.room_id
-                  ? {
-                      ...r,
-                      lastMessage: lastMessage ?? r.lastMessage,
-                      lastAt: lastAt ?? r.lastAt,
-                    }
-                  : r,
-              )
-              // sort על המערך החדש של map; toSorted אינו קיים בכרום 109
-              .sort(byLastAtDesc),
-          );
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [currentUserId, supabase, hasRooms]);
+  useUserEvents(currentUserId, {
+    onChatMessage: ({ operation, message }) => {
+      if (operation !== "INSERT") return;
+      // מיון לפי זמן ההודעה האחרונה בפועל, כדי ששיחה שקיבלה הודעה תעלה לראש
+      setRooms((prev) =>
+        prev
+          .map((room) =>
+            room.room_id === message.room_id
+              ? {
+                  ...room,
+                  lastMessage: message.content,
+                  lastAt: message.created_at,
+                }
+              : room,
+          )
+          // sort על המערך החדש של map; toSorted אינו קיים בכרום 109
+          .sort(byLastAtDesc),
+      );
+    },
+    onConnected: (isRecovery) => {
+      if (isRecovery) setReloadKey((key) => key + 1);
+    },
+  });
 
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<RoomFilter>("all");
